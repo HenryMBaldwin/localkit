@@ -5,7 +5,10 @@ namespace Tests\Feature;
 use App\Models\Device;
 use App\Models\History;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Mockery;
+use PhpMqtt\Client\Facades\MQTT;
 use Tests\TestCase;
 
 class AxeraNativeEventsTest extends TestCase
@@ -21,6 +24,7 @@ class AxeraNativeEventsTest extends TestCase
             'database.default' => 'sqlite',
             'database.connections.sqlite.database' => ':memory:',
             'app.enable.homeassistant' => false,
+            'app.timezone' => 'Etc/GMT+4',
         ]);
         DB::purge('sqlite');
         Artisan::call('migrate', ['--force' => true]);
@@ -87,5 +91,25 @@ class AxeraNativeEventsTest extends TestCase
         $this->send('property', $state);
 
         $this->assertSame('food_empty', $this->device->fresh()->error);
+    }
+
+    public function test_stale_utc_offset_is_sent_once(): void
+    {
+        config(['app.timezone' => 'America/New_York']);
+        Carbon::setTestNow('2027-01-15 12:00:00');
+
+        $connection = Mockery::mock(\PhpMqtt\Client\Contracts\MqttClient::class);
+        $connection->shouldReceive('publish')->once()->withArgs(function (string $topic, string $message) {
+            return $topic === '/test-product/d_d4h_TESTSERIAL/user/get'
+                && json_decode($message, true)['payload'] === ['timezone' => '-5.0', 'feed_get' => '1'];
+        });
+        $connection->shouldReceive('disconnect')->once();
+        MQTT::shouldReceive('connection')->with('publisher')->once()->andReturn($connection);
+
+        $this->send('property', json_decode(self::STATE, true));
+        $this->send('property', json_decode(self::STATE, true));
+
+        $this->assertEquals(-5, $this->device->fresh()->timezone);
+        Carbon::setTestNow();
     }
 }

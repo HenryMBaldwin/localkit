@@ -17,6 +17,7 @@ use App\Models\BluetoothDevice;
 use App\Models\Device as DeviceModel;
 use App\Models\History;
 use App\MQTT\GenericReply;
+use App\MQTT\NativeCommand;
 use App\Petkit\BluetoothDevices\BluetoothProxyInterface;
 use App\Petkit\BluetoothDevices\Message;
 use App\Petkit\DeviceActions;
@@ -240,9 +241,28 @@ class Device implements DeviceDefinition, Snapshot, BluetoothProxyInterface
                 if (isset($message->food, $message->door)) {
                     $this->lastState = json_encode($message);
                     $topics[$sys('property_post')]($device, $topic, (object)['params' => (object)['state' => json_encode($message)]]);
+                    $this->syncTimezone($device);
                 }
             },
         ];
+    }
+
+    /** Sends the app timezone's current UTC offset to firmware 895 when the stored one differs. */
+    private function syncTimezone(DeviceModel $device): void
+    {
+        $offset = now(config('app.timezone'))->utcOffset() / 60;
+
+        if ((float) $device->timezone === (float) $offset) {
+            return;
+        }
+
+        $command = NativeCommand::propertySet($device, ['timezone' => sprintf('%.1f', $offset), 'feed' => '']);
+        $connection = MQTT::connection('publisher');
+        $connection->publish($command->getTopic(), $command->getMessage());
+        $connection->disconnect();
+
+        $device->timezone = $offset;
+        $device->saveQuietly();
     }
 
     /**
