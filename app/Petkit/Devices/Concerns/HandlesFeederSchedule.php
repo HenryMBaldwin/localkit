@@ -7,6 +7,7 @@ use App\Jobs\FeedRealtime;
 use App\Jobs\ServiceStart;
 use App\Models\Device as DeviceModel;
 use App\Models\History;
+use App\MQTT\NativeCommand;
 use App\Petkit\DeviceStates;
 use Illuminate\Support\Facades\Log;
 
@@ -230,6 +231,9 @@ trait HandlesFeederSchedule
         $amount ??= $settings['amount'] ?? 10;
 
         FeedRealtime::dispatchSync($record, $amount);
-        ServiceStart::dispatchSync($record, $amount);
+
+        if (!NativeCommand::applies($record)) {
+            ServiceStart::dispatchSync($record, $amount);
+        }
     }
 }
