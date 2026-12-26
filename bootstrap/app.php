@@ -18,6 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
         apiPrefix: '6',
     )
     ->withMiddleware(function (Middleware $middleware) {
+        $middleware->trustProxies(at: "*");
         $middleware->validateCsrfTokens(except: [
            't6/*',
            'oci/*'
