@@ -42,6 +42,9 @@ class Device implements DeviceDefinition, Snapshot, BluetoothProxyInterface
         DeviceActions::START_FEEDING, DeviceActions::TAKE_SNAPSHOT, DeviceActions::RESET_DESICCANT
     ];
 
+    /** Last state JSON from firmware 895, reused for events that carry none. */
+    private string $lastState = 'null';
+
     public function __construct(protected DeviceModel $device)
     {
 
@@ -68,7 +71,7 @@ class Device implements DeviceDefinition, Snapshot, BluetoothProxyInterface
 
     public function stateTopics(): array
     {
-        return [
+        $topics = [
             sprintf('/sys/%s/%s/thing/event/ble_response/post', $this->device->productKey(), $this->device->deviceName()) => function (DeviceModel $device, string $topic, stdClass|null $message) {
                 $content = json_decode($message?->params?->content, false);
                 Message::handleProxyMessage($content);
@@ -212,6 +215,32 @@ class Device implements DeviceDefinition, Snapshot, BluetoothProxyInterface
 
                 $device->update(['error' => null]);
                 $this->reply($topic, $message);
+            },
+        ];
+
+        return $topics + $this->nativeTopics($topics);
+    }
+
+    /** Firmware 895 posts every event on one topic with the event name in `identifier`. */
+    private function nativeTopics(array $topics): array
+    {
+        $productKey = $this->device->productKey();
+        $deviceName = $this->device->deviceName();
+        $sys = fn(string $event) => sprintf('/sys/%s/%s/thing/event/%s/post', $productKey, $deviceName, $event);
+
+        return [
+            sprintf('/%s/%s/user/update/event', $productKey, $deviceName) => function (DeviceModel $device, string $topic, stdClass|null $message) use ($topics, $sys) {
+                $handler = $topics[$sys((string)($message?->identifier ?? ''))] ?? null;
+                if ($handler !== null) {
+                    $message->state = $this->lastState = $message->state ?? $this->lastState;
+                    $handler($device, $sys($message->identifier), (object)['params' => $message]);
+                }
+            },
+            sprintf('/%s/%s/user/update/property', $productKey, $deviceName) => function (DeviceModel $device, string $topic, stdClass|null $message) use ($topics, $sys) {
+                if (isset($message->food, $message->door)) {
+                    $this->lastState = json_encode($message);
+                    $topics[$sys('property_post')]($device, $topic, (object)['params' => (object)['state' => json_encode($message)]]);
+                }
             },
         ];
     }
@@ -517,6 +546,10 @@ class Device implements DeviceDefinition, Snapshot, BluetoothProxyInterface
     private function updateConfiguration(mixed $content): array
     {
         $settings = $this->getDevice()->configuration();
+
+        if ($content === null) {
+            return $settings->toArray();
+        }
 
         //IP - reported inside the `other` string, key/value may or may not be quoted (e.g. Ip:"x.x.x.x" or "Ip":x.x.x.x)
         $pattern = '/(?:^|,)Ip:\\\\?"(\d{1,3}(?:\.\d{1,3}){3})\\\\?"/';
