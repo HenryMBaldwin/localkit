@@ -78,6 +78,7 @@ return [
         // Backed by the bundled Garage S3 service (see docker-compose.yml).
         'localkit_storage' => [
             'driver' => env('LOCALKIT_S3_DRIVER', 's3'),
+            'root' => env('LOCALKIT_S3_ROOT'),
             'key' => env('LOCALKIT_S3_KEY'),
             'secret' => env('LOCALKIT_S3_SECRET'),
             'region' => env('LOCALKIT_S3_REGION', 'garage'),

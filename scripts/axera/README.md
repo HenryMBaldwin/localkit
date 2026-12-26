@@ -8,7 +8,7 @@ Registration preserves the imported HTTP identity, timezone, and native server s
 Boot activation, local MQTT reconnection, and scheduled dispensing require an installation test.
 
 IPv4 prohibit routes cover both halves of the address space. IPv6 receives equivalent routes when enabled.
-The connected LAN route remains reachable. Native API and MQTT hostnames resolve to the local gateway. The gateway permits registration, connection bootstrap, time synchronization, heartbeat, and feeding schedule requests. Other HTTP requests receive 403.
+The connected LAN route remains reachable. Native API and MQTT hostnames resolve to the local gateway. The gateway permits registration, connection bootstrap, time synchronization, heartbeat, feeding schedule, and media upload requests. Other HTTP requests receive 403.
 The feeder pulls its feeding schedule from the web interface.
 
 ## Requirements
