@@ -58,8 +58,10 @@ def main():
     bundle = make_bundle(metadata, args.server_ip, (tls / 'ca.crt').read_bytes())
     private_write(directory / 'device-bundle.tar.gz', bundle)
     private_write(directory / 'device.json', args.metadata.read_bytes())
-    camera = {'streams': {'camera': 'http://' + metadata['address'] + '/main.ts?audio=1'},
-              'api': {'listen': ':1984'}, 'rtsp': {'listen': ''}, 'webrtc': {'listen': ''}}
+    camera = {'streams': {'camera': 'http://' + metadata['address'] + '/main.ts?audio=1',
+                          'camera_clean': 'ffmpeg:camera#video=copy#audio=clean'},
+              'ffmpeg': {'clean': '-af highpass=f=120,afftdn=nr=20:nf=-45,volume=22dB,alimiter=limit=0.9 -c:a aac -ar 16000 -ac 1 -b:a 48k'},
+              'api': {'listen': ':1984'}, 'rtsp': {'listen': '127.0.0.1:8554'}, 'webrtc': {'listen': ''}}
     private_write(directory / 'go2rtc.yaml', json.dumps(camera).encode())
     key = 'base64:' + base64.b64encode(secrets.token_bytes(32)).decode()
     repository = Path(__file__).resolve().parents[2]
